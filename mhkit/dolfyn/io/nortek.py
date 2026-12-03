@@ -4,7 +4,7 @@ import numpy as np
 from struct import unpack
 from pathlib import Path
 
-from .. import time
+from ...utils import time_utils as time
 from . import base
 from . import nortek_defs as defs
 from . import nortek_lib as lib

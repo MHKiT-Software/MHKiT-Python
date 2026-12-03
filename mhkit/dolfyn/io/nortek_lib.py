@@ -2,7 +2,7 @@ from struct import unpack
 import numpy as np
 from datetime import datetime
 
-from .. import time
+from ...utils import time_utils as time
 
 
 def _bcd2char(cBCD):

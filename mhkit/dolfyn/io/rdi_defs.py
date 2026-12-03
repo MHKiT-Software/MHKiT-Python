@@ -2,7 +2,7 @@ import numpy as np
 import logging
 
 from . import rdi_lib as lib
-from .. import time as tmlib
+from ...utils import time_utils as tmlib
 
 century = np.uint16(2000)
 adcp_type = {

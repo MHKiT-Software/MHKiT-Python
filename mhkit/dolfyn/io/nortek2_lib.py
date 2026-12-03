@@ -4,7 +4,7 @@ from os import path
 from logging import getLogger
 import numpy as np
 
-from .. import time
+from ...utils import time_utils as time
 from .base import _abspath
 
 # This is the data-type of the index file.

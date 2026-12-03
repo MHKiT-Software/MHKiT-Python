@@ -6,7 +6,7 @@ from pathlib import Path
 import logging
 
 from . import base
-from .. import time as tmlib
+from ...utils import time_utils as tmlib
 from . import rdi_lib as lib
 from . import rdi_defs as defs
 from ..rotate.rdi import _calc_beam_orientmat, _calc_orientmat

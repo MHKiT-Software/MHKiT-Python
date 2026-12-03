@@ -8,7 +8,7 @@ from .nortek2 import read_signature
 from .rdi import read_rdi
 from .base import _create_dataset, _get_filetype
 from ..rotate.base import _set_coords
-from ..time import (
+from ...utils import (
     datetime_to_matlab,
     matlab_to_datetime,
     datetime_to_dt64,
