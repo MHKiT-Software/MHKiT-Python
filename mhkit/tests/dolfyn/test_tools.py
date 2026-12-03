@@ -1,4 +1,4 @@
-import mhkit.dolfyn.tools as tools
+import mhkit.utils.binning_tools.tools as tools
 from numpy.testing import assert_equal, assert_allclose
 import numpy as np
 import unittest

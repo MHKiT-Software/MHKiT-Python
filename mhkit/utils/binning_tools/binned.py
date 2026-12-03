@@ -2,7 +2,7 @@ import numpy as np
 import warnings
 from scipy import signal
 from .tools import slice1d_along_axis, detrend_array
-from .time import epoch2dt64, dt642epoch
+from .time import epoch_to_dt64, dt64_to_epoch
 
 warnings.simplefilter("ignore", RuntimeWarning)
 
@@ -275,8 +275,8 @@ class TimeBinner:
         """
 
         if np.issubdtype(arr.dtype, np.datetime64):
-            return epoch2dt64(
-                self.mean(dt642epoch(arr), axis=axis, step=step, n_bin=n_bin)
+            return epoch_to_dt64(
+                self.mean(dt64_to_epoch(arr), axis=axis, step=step, n_bin=n_bin)
             )
         if axis != -1:
             arr = np.swapaxes(arr, axis, -1)

@@ -1,11 +1,11 @@
 import warnings
 import numpy as np
 import xarray as xr
-from .binned import TimeBinner
-from .time import dt642epoch, dt642date
+from ..utils.binning_tools.binned import TimeBinner
+from .time import dt64_to_epoch, dt64_to_datetime
 from .rotate.api import rotate2, set_declination, set_inst2head_rotmat
 from .io.api import save
-from .tools import slice1d_along_axis, convert_degrees
+from ..utils.binning_tools.tools import slice1d_along_axis, convert_degrees
 
 
 @xr.register_dataset_accessor("velds")  # 'vel dataset'
@@ -175,12 +175,12 @@ class Velocity:
     ):
         time_string = "{:.2f} {} (started: {})"
         time = "time" if "time" in self else "time_avg"
-        if time not in self or dt642epoch(self[time][0]) < 1:
+        if time not in self or dt64_to_epoch(self[time][0]) < 1:
             time_string = "-->No Time Information!<--"
         else:
             tm = self[time][[0, -1]].values
-            dt = dt642date(tm[0])[0]
-            delta = (dt642epoch(tm[-1]) - dt642epoch(tm[0])) / (3600 * 24)  # days
+            dt = dt64_to_datetime(tm[0])[0]
+            delta = (dt64_to_epoch(tm[-1]) - dt64_to_epoch(tm[0])) / (3600 * 24)  # days
             if delta > 1:
                 units = "days"
             elif delta * 24 > 1:
