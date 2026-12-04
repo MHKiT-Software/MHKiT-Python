@@ -4,7 +4,18 @@ conversion, statistical analysis, caching, and event detection for the
 MHKiT library.
 """
 
-from .time_utils import matlab_to_datetime, excel_to_datetime, index_to_datetime
+from .time_utils import (
+    matlab_to_datetime,
+    datetime_to_matlab,
+    excel_to_datetime,
+    epoch_to_dt64,
+    dt64_to_epoch,
+    datetime_to_dt64,
+    dt64_to_datetime,
+    epoch_to_datetime,
+    datetime_to_epoch,
+    datetime_to_str,
+)
 from .stat_utils import (
     _calculate_statistics,
     get_statistics,
@@ -21,6 +32,7 @@ from .type_handling import (
     convert_to_dataarray,
     convert_nested_dict_and_pandas,
 )
+from .binning_tools.binned import Binner
 
 # pylint: disable=invalid-name
 _matlab = False  # Private variable indicating if mhkit is run through matlab

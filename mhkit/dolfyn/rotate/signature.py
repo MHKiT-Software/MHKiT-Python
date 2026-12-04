@@ -1,9 +1,10 @@
+import warnings
+import numpy as np
+from numpy.linalg import inv
+
+from . import base as rotb
 from .vector import _earth2principal, _euler2orient
 from .base import _beam2inst
-from . import base as rotb
-import numpy as np
-import warnings
-from numpy.linalg import inv
 
 
 def _update_orientation_matrix(omat, reverse: bool):

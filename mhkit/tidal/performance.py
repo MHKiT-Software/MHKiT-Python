@@ -12,8 +12,7 @@ from typing import Union, Optional
 import pandas as pd
 import numpy as np
 import xarray as xr
-from mhkit.utils import convert_to_dataarray
-from mhkit import dolfyn
+from mhkit.utils import convert_to_dataarray, Binner
 from mhkit.river.performance import (
     circular,
     ducted,
@@ -206,10 +205,8 @@ def power_curve(
     power = convert_to_dataarray(power)
     velocity = convert_to_dataarray(velocity)
     if len(velocity.shape) != 2:
-        raise ValueError(
-            "Velocity should be 2 dimensional and have \
-                         dimensions of 'time' (temporal) and 'range' (spatial)."
-        )
+        raise ValueError("Velocity should be 2 dimensional and have \
+                         dimensions of 'time' (temporal) and 'range' (spatial).")
 
     if not isinstance(to_pandas, bool):
         raise TypeError(f"to_pandas must be of type bool. Got: {type(to_pandas)}")
@@ -277,9 +274,7 @@ def power_curve(
     velocity_hat = (velocity_hat.sum("range") / area_slice.sum()) ** (-1 / 3)
 
     # Time-average velocity at hub-height
-    bnr = dolfyn.VelBinner(
-        n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency
-    )
+    bnr = Binner(n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency)
     # Hub-height velocity mean
     mean_hub_vel = xr.DataArray(
         bnr.mean(velocity_absolute.sel(range=hub_height, method="nearest").values),
@@ -367,9 +362,7 @@ def _average_velocity_bins(
     return velocity_binned
 
 
-def _apply_function(
-    function: str, bnr: dolfyn.VelBinner, velocity: xr.DataArray
-) -> xr.DataArray:
+def _apply_function(function: str, bnr: Binner, velocity: xr.DataArray) -> xr.DataArray:
     """
     Applies a specified function ('mean', 'rms', or 'std') to the input
     data array velocity, grouped into bins as specified by the binning rules in bnr.
@@ -379,7 +372,7 @@ def _apply_function(
     function: str
         The name of the function to apply. Must be one of 'mean',
         'rms', or 'std'.
-    bnr: dolfyn.VelBinner or similar
+    bnr: :func:`Binner <mhkit.utils.binning_tools.binned.Binner>` or similar
         The binning rule object that determines how data in velocity is
         grouped into bins.
     velocity: xarray.DataArray
@@ -460,10 +453,8 @@ def velocity_profiles(
     # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
     velocity = convert_to_dataarray(velocity, "velocity")
     if len(velocity.shape) != 2:
-        raise ValueError(
-            "Velocity should be 2 dimensional and have \
-                         dimensions of 'time' (temporal) and 'range' (spatial)."
-        )
+        raise ValueError("Velocity should be 2 dimensional and have \
+                         dimensions of 'time' (temporal) and 'range' (spatial).")
 
     if function not in ["mean", "rms", "std"]:
         raise ValueError("`function` must be one of 'mean', 'rms', or 'std'.")
@@ -471,9 +462,7 @@ def velocity_profiles(
         raise TypeError(f"to_pandas must be of type bool. Got: {type(to_pandas)}")
 
     # Create binner
-    bnr = dolfyn.VelBinner(
-        n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency
-    )
+    bnr = Binner(n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency)
     # Take velocity at hub height
     mean_hub_vel = bnr.mean(velocity.sel(range=hub_height, method="nearest").values)
 
@@ -549,10 +538,8 @@ def device_efficiency(
     power = convert_to_dataarray(power, "power")
     velocity = convert_to_dataarray(velocity, "velocity")
     if len(velocity.shape) != 2:
-        raise ValueError(
-            "Velocity should be 2 dimensional and have \
-                            dimensions of 'time' (temporal) and 'range' (spatial)."
-        )
+        raise ValueError("Velocity should be 2 dimensional and have \
+                            dimensions of 'time' (temporal) and 'range' (spatial).")
     if not isinstance(to_pandas, bool):
         raise TypeError(f"to_pandas must be of type bool. Got: {type(to_pandas)}")
 
@@ -564,9 +551,7 @@ def device_efficiency(
     power_interpolated = power.interp(time=velocity_absolute["time"], method="linear")
 
     # Create binner
-    bnr = dolfyn.VelBinner(
-        n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency
-    )
+    bnr = Binner(n_bin=window_avg_time * sampling_frequency, fs=sampling_frequency)
     # Hub-height velocity
     mean_hub_vel = xr.DataArray(
         bnr.mean(velocity_absolute.sel(range=hub_height, method="nearest").values),
@@ -600,7 +585,7 @@ def device_efficiency(
 
 def _calculate_density(
     water_density: Union[np.ndarray, float],
-    bnr: dolfyn.VelBinner,
+    bnr: Binner,
     mean_hub_vel: xr.DataArray,
     time: np.ndarray,
 ) -> Union[xr.DataArray, float]:
@@ -616,7 +601,7 @@ def _calculate_density(
     -------------
     water_density : numpy.ndarray or float
         Sea water density values in kg/m^3. It can be a scalar or a 1D array.
-    bnr : dolfyn.VelBinner object
+    bnr : :func:`Binner <mhkit.utils.binning_tools.binned.Binner>` object
         Object for binning data over specified time periods.
     mean_hub_vel : xarray.DataArray
         Mean velocity at the hub height.
