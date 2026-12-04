@@ -1,9 +1,10 @@
-import numpy as np
-from ..velocity import VelBinner
 import warnings
-from ...utils.binning_tools.tools import slice1d_along_axis, _nans_like
-from scipy.special import cbrt
+import numpy as np
 import xarray as xr
+from scipy.special import cbrt
+
+from ..velocity import VelBinner
+from ...utils.binning_tools.tools import slice1d_along_axis, _nans_like
 
 
 class ADVBinner(VelBinner):

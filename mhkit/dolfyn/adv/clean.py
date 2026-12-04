@@ -2,6 +2,7 @@
 
 import warnings
 import numpy as np
+
 from ..velocity import VelBinner
 from ...utils.binning_tools.tools import group, slice1d_along_axis
 

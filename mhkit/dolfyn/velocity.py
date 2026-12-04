@@ -1,6 +1,6 @@
-import warnings
 import numpy as np
 import xarray as xr
+
 from .rotate.api import rotate2, set_declination, set_inst2head_rotmat
 from .io.api import save
 from ..utils import dt64_to_epoch, dt64_to_datetime

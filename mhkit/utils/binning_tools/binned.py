@@ -1,7 +1,8 @@
+import warnings
 import numpy as np
 import xarray as xr
-import warnings
 from scipy import signal
+
 from .tools import slice1d_along_axis, detrend_array
 from ..time_utils import epoch_to_dt64, dt64_to_epoch
 

@@ -1,8 +1,8 @@
 import warnings
 import logging
-import numpy as np
 from struct import unpack
 from pathlib import Path
+import numpy as np
 
 from ...utils import time_utils as time
 from . import base
