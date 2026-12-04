@@ -98,17 +98,31 @@ class analysis_testcase(unittest.TestCase):
         tdat["stress_detrend"] = bnr.reynolds_stress(dat["vel"])
         tdat["stress_demean"] = bnr.reynolds_stress(dat["vel"], detrend=False)
         tdat["csd"] = bnr.cross_spectral_density(
-            dat["vel"], freq_units="rad", window="hann", n_fft_coh=10
+            dat["vel"],
+            freq_units="rad",
+            window="hann",
+            n_fft_coh=10,
         )
-        tdat["LT83"] = bnr.dissipation_rate_LT83(tdat["psd"], tdat.velds.U_mag)
+        tdat["LT83"] = bnr.dissipation_rate_LT83(
+            tdat["psd"],
+            tdat.velds.U_mag,
+            freq_range=[6.28, 12.57],
+        )
         tdat["noise"] = bnr.doppler_noise_level(tdat["psd"], pct_fN=0.8)
         tdat["LT83_noise"] = bnr.dissipation_rate_LT83(
-            tdat["psd"], tdat.velds.U_mag, noise=tdat["noise"]
+            tdat["psd"],
+            tdat.velds.U_mag,
+            noise=tdat["noise"],
+            freq_range=[6.28, 12.57],
         )
         tdat["SF"] = bnr.dissipation_rate_SF(dat["vel"][0], tdat.velds.U_mag)
         tdat["stress_vec"] = bnr.reynolds_stress(dat["vel"])
         tdat["tke_vec"] = bnr.turbulent_kinetic_energy(dat["vel"], noise=tdat["noise"])
-        tdat["TE01"] = bnr.dissipation_rate_TE01(dat, tdat)
+        tdat["TE01"] = bnr.dissipation_rate_TE01(
+            dat,
+            tdat,
+            freq_range=[6.28, 12.57],
+        )
         acov = bnr.autocovariance(dat["vel"])
         tdat["L"] = bnr.integral_length_scales(acov, tdat.velds.U_mag)
         slope_check = bnr.check_turbulence_cascade_slope(
@@ -169,11 +183,13 @@ class analysis_testcase(unittest.TestCase):
             tdat["psd"],
             tdat["U_mag"].isel(range=len(dat["range"]) // 2),
             freq_range=[0.2, 0.4],
+            k_constant=0.67,
         )
         tdat["dissipation_rate_LT83_noise"] = bnr.dissipation_rate_LT83(
             tdat["psd"],
             tdat["U_mag"].isel(range=len(dat["range"]) // 2),
             freq_range=[0.2, 0.4],
+            k_constant=0.67,
             noise=tdat["noise"],
         )
         (

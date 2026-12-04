@@ -50,6 +50,9 @@ class Binner:
                 "setting n_fft_coh = n_bin"
             )
 
+    # This defines how cross-spectra and stresses are computed.
+    _cross_pairs = [(0, 1), (0, 2), (1, 2)]
+
     def _outshape(self, inshape, n_pad=0, n_bin=None):
         """
         Returns `outshape` (the 'reshape'd shape) for an `inshape` array.
@@ -153,7 +156,7 @@ class Binner:
                 # plus those defined above)
                 raise AttributeError(
                     "The attribute '{}' of `out_ds` is inconsistent "
-                    "with this `VelBinner` or the input data (`raw_ds`)".format(ky)
+                    "with this `Binner` or the input data (`raw_ds`)".format(ky)
                 )
             else:
                 o_attrs[ky] = props[ky]
@@ -423,7 +426,7 @@ class Binner:
         ------
         AttributeError : when `out_ds` is supplied as input (not None)
         and the values in ``out_ds.attrs`` are inconsistent with
-        ``raw_ds.attrs`` or the properties of this VelBinner (`n_bin`,
+        ``raw_ds.attrs`` or the properties of this Binner (`n_bin`,
         `n_fft`, `fs`, etc.)
 
         Notes
@@ -451,7 +454,7 @@ class Binner:
         """
         Bin the dataset and calculate the ensemble variances of each
         variable.
-        Complementary to :func:`bin_average <mhkit.dolfyn.velocity.VelBinner.bin_average>`
+        Complementary to :func:`bin_average <mhkit.utils.binning_tools.binned.Binner.bin_average>`
 
         Parameters
         ----------
@@ -460,7 +463,7 @@ class Binner:
         out_ds : xarray.Dataset
           The binned (output) dataset to which variance data is added,
           nominally the dataset output from
-          :func:`bin_average <mhkit.dolfyn.velocity.VelBinner.bin_average>`.
+          :func:`bin_average <mhkit.utils.binning_tools.binned.Binner.bin_average>`.
         names : list of strings
           The names of variables of which to calculate variance. If
           `names` is None, all data in `raw_ds` will be binned.
@@ -475,7 +478,7 @@ class Binner:
         ------
         AttributeError : when `out_ds` is supplied as input (not None)
         and the values in ``out_ds.attrs`` are inconsistent with
-        ``raw_ds.attrs`` or the properties of this VelBinner (`n_bin`,
+        ``raw_ds.attrs`` or the properties of this Binner (`n_bin`,
         `n_fft`, `fs`, etc.)
 
         Notes
@@ -591,10 +594,10 @@ class Binner:
           as `dat`).
         n_bin : int
           n_bin of veldat2, number of elements per bin if 'None' is taken
-          from VelBinner
+          from :func:`Binner <mhkit.utils.binning_tools.binned.Binner>`
         n_fft : int
           n_fft of veldat2, number of elements per bin if 'None' is taken
-          from VelBinner
+          from :func:`Binner <mhkit.utils.binning_tools.binned.Binner>`
         pct_overlap : float
           The percent overlap between FFT windows (default: 0.5)
 
@@ -646,7 +649,7 @@ class Binner:
     def power_spectral_density(
         self,
         veldat,
-        freq_units="rad/s",
+        freq_units="Hz",
         fs=None,
         window="hann",
         noise=0,
@@ -712,6 +715,17 @@ class Binner:
             freq_units = "Hz"
             units = "m2 s-2 Hz-1"
 
+        S = xr.DataArray(
+            ["Sxx", "Syy", "Szz"],
+            dims=["S"],
+            name="S",
+            attrs={
+                "units": "1",
+                "long_name": "Power Spectral Density Vector Components",
+                "coverage_content_type": "coordinate",
+            },
+        )
+
         # Spectra, if velocity is a 2D array (dir, time)
         if len(vel.shape) >= 2:
             if vel.shape[0] != 3:
@@ -727,7 +741,7 @@ class Binner:
                 noise = np.array([0, 0, 0])
             # Set up input velocity array, coordinates, and dimensions
             vel_in = vel[:3]
-            coords = {"S": self.S}
+            coords = {"S": S}
             dims = ["S"]
 
         # Spectra, if velocity is a single array
@@ -825,10 +839,10 @@ class Binner:
             - a length(nfft) array : use this as the window directly.
         n_fft : int
           Number of elements in the FFT. If 'None', is taken
-          from VelBinner (uses n_fft_coh).
+          from :func:`Binner <mhkit.utils.binning_tools.binned.Binner>` (uses n_fft_coh).
         n_bin : int
           Number of elements per bin. If 'None', is taken
-          from VelBinner.
+          from :func:`Binner <mhkit.utils.binning_tools.binned.Binner>`.
         pct_overlap : float
           The percent overlap between sliding windows (default: 0.5).
 
@@ -896,7 +910,7 @@ class Binner:
     def cross_spectral_density(
         self,
         veldat,
-        freq_units="rad/s",
+        freq_units="Hz",
         fs=None,
         window="hann",
         n_bin=None,
@@ -1003,9 +1017,20 @@ class Binner:
             },
         )
 
+        C = xr.DataArray(
+            ["Cxy", "Cxz", "Cyz"],
+            dims=["C"],
+            name="C",
+            attrs={
+                "units": "1",
+                "long_name": "Cross-Spectral Density Vector Components",
+                "coverage_content_type": "coordinate",
+            },
+        )
+
         csd = xr.DataArray(
             out.astype("complex64"),
-            coords={"C": self.C, "time_psd": time_coord, "coh_freq": coh_freq},
+            coords={"C": C, "time_psd": time_coord, "coh_freq": coh_freq},
             dims=["C", "time_psd", "coh_freq"],
             attrs={
                 "units": units,
