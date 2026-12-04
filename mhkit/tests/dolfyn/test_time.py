@@ -42,7 +42,7 @@ class time_testcase(unittest.TestCase):
 
         dt = time.dt64_to_datetime(td["time"])
         dn = time.datetime_to_matlab(dt)
-        dt2 = time.matlab_to_datetime(dn)
+        dt2 = time.matlab_to_datetime(dn, to_pandas=False)
         epoch = np.array(time.datetime_to_epoch(dt2))
 
         assert_allclose(time.dt64_to_epoch(td["time"].values), epoch, atol=1e-6)
