@@ -1,16 +1,18 @@
 import numpy as np
+import xarray as xr
 import warnings
 from scipy import signal
 from .tools import slice1d_along_axis, detrend_array
-from .time import epoch_to_dt64, dt64_to_epoch
+from ..time_utils import epoch_to_dt64, dt64_to_epoch
 
 warnings.simplefilter("ignore", RuntimeWarning)
 
 
-class TimeBinner:
+class Binner:
     def __init__(self, n_bin, fs, n_fft=None, n_fft_coh=None, noise=[0, 0, 0]):
         """
-        Initialize an averaging object
+        Initialize a binning object. This is the base binning (averaging
+        and spectral analysis) tool.
 
         Parameters
         ----------
@@ -332,6 +334,234 @@ class TimeBinner:
 
         return np.nanstd(self.reshape(arr, step=step, n_bin=n_bin), axis=axis)
 
+    def _bin(self, function, raw_ds, out_ds=None, names=None):
+        """Do binning routine."""
+
+        out_ds = self._check_ds(raw_ds, out_ds)
+        if names is None:
+            names = raw_ds.data_vars
+
+        # Variables for variance binner get a _var tag
+        if function == self.variance:
+            suffix = "_var"
+        else:
+            suffix = ""
+
+        # ADV system variables - these are usually saved at 1 Hz
+        if "time_sys" in raw_ds.dims:
+            fs_sys = np.timedelta64(1, "s") / np.median(np.diff(raw_ds["time_sys"]))
+            n_bin_sys = max(self.n_bin / self.fs * fs_sys, 1)
+
+        for ky in names:
+            # Checks based on dimensions
+            dims_list = raw_ds[ky].dims
+            # Skip any raw altimeter variables
+            if any([ar for ar in dims_list if "_altraw" in ar]):
+                continue
+            # Averaged ensemble counts are nonsensicle
+            if "ensemble" in ky:
+                continue
+
+            # Add variables
+            try:
+                # Non-time variables
+                if not any([ar for ar in dims_list if "time" in ar]):
+                    out_ds[ky] = raw_ds[ky]
+                # Don't take the variance of orientation matrices
+                if (function == self.variance) and ("orientmat" in ky):
+                    continue
+                # Variables with time coordinate (use different n_bin for ADV system vars)
+                n_bin = self.n_bin if "time_sys" not in dims_list else n_bin_sys
+                out_ds[ky + suffix] = xr.DataArray(
+                    function(raw_ds[ky].values, n_bin=n_bin),
+                    dims=raw_ds[ky].dims,
+                    attrs=raw_ds[ky].attrs,
+                ).astype("float32")
+            except:  # variables not needing averaging
+                pass
+
+        # Add coordinates
+        coord_dict = {}
+        for ky in raw_ds.coords:
+            if "_altraw" in ky:
+                continue
+            elif "time" in ky:
+                n_bin = self.n_bin if ky != "time_sys" else n_bin_sys
+                coord_dict[ky] = xr.DataArray(
+                    self.mean(raw_ds[ky].values, n_bin=n_bin),
+                    dims=ky,
+                    attrs=raw_ds[ky].attrs,
+                )
+            else:
+                coord_dict[ky] = raw_ds[ky]
+        out_ds = out_ds.assign_coords(coord_dict)
+
+        return out_ds
+
+    def bin_average(self, raw_ds, out_ds=None, names=None):
+        """
+        Bin the dataset and calculate the ensemble averages of each
+        variable.
+
+        Parameters
+        ----------
+        raw_ds : xarray.Dataset
+          The raw data structure to be binned
+        out_ds : xarray.Dataset
+          The binned (output) data object to which averaged data is added.
+        names : list of strings
+          The names of variables to be averaged.  If `names` is None,
+          all data in `raw_ds` will be binned.
+
+        Returns
+        -------
+        out_ds : xarray.Dataset
+          The new (or updated when `out_ds` is not None) dataset
+          with the averages of all the variables in `raw_ds`.
+
+        Raises
+        ------
+        AttributeError : when `out_ds` is supplied as input (not None)
+        and the values in ``out_ds.attrs`` are inconsistent with
+        ``raw_ds.attrs`` or the properties of this VelBinner (`n_bin`,
+        `n_fft`, `fs`, etc.)
+
+        Notes
+        -----
+        ``raw_ds.attrs`` are copied to ``out_ds.attrs``. Inconsistencies
+        between the two (when `out_ds` is specified as input) raise an
+        AttributeError.
+        """
+
+        out_ds = self._bin(self.mean, raw_ds=raw_ds, out_ds=out_ds, names=names)
+
+        # Add standard deviation
+        std = self.standard_deviation(raw_ds.velds.U_mag.values)
+        out_ds["U_std"] = xr.DataArray(
+            std.astype("float32"),
+            dims=raw_ds.velds.U_mag.dims,
+            attrs={
+                "units": "m s-1",
+                "long_name": "Water Velocity Standard Deviation",
+            },
+        )
+        return out_ds
+
+    def bin_variance(self, raw_ds, out_ds=None, names=None):
+        """
+        Bin the dataset and calculate the ensemble variances of each
+        variable.
+        Complementary to :func:`bin_average <mhkit.dolfyn.velocity.VelBinner.bin_average>`
+
+        Parameters
+        ----------
+        raw_ds : xarray.Dataset
+          The raw data structure to be binned.
+        out_ds : xarray.Dataset
+          The binned (output) dataset to which variance data is added,
+          nominally the dataset output from
+          :func:`bin_average <mhkit.dolfyn.velocity.VelBinner.bin_average>`.
+        names : list of strings
+          The names of variables of which to calculate variance. If
+          `names` is None, all data in `raw_ds` will be binned.
+
+        Returns
+        -------
+        out_ds : xarray.Dataset
+          The new (or updated when `out_ds` is not None) dataset
+          with the variance of all the variables in `raw_ds`.
+
+        Raises
+        ------
+        AttributeError : when `out_ds` is supplied as input (not None)
+        and the values in ``out_ds.attrs`` are inconsistent with
+        ``raw_ds.attrs`` or the properties of this VelBinner (`n_bin`,
+        `n_fft`, `fs`, etc.)
+
+        Notes
+        -----
+        ``raw_ds.attrs`` are copied to ``out_ds.attrs``. Inconsistencies
+        between the two (when `out_ds` is specified as input) raise an
+        AttributeError.
+        """
+
+        return self._bin(self.variance, raw_ds=raw_ds, out_ds=out_ds, names=names)
+
+    def autocovariance(self, veldat, n_bin=None):
+        """
+        Calculate the auto-covariance of the raw-signal `veldat`
+
+        Parameters
+        ----------
+        veldat : xarray.DataArray
+          The raw dataArray of which to calculate auto-covariance
+        n_bin : float
+          Number of data elements to use
+
+        Returns
+        -------
+        da : xarray.DataArray
+          The auto-covariance of veldat
+
+        Notes
+        -----
+        As opposed to cross-covariance, which returns the full
+        cross-covariance between two arrays, this function only
+        returns a quarter of the full auto-covariance. It computes the
+        auto-covariance over half of the range, then averages the two
+        sides (to return a 'quartered' covariance).
+
+        This has the advantage that the 0 index is actually zero-lag.
+        """
+
+        indat = veldat.values
+
+        n_bin = self._parse_nbin(n_bin)
+        out = np.empty(
+            self._outshape(indat.shape, n_bin=n_bin)[:-1] + [int(n_bin // 4)],
+            dtype=indat.dtype,
+        )
+        # Need to pad velocity timeseries with zeros to incoporate the full range of
+        # the auto-covariance.
+        n_pad = int(n_bin / 2 - 2)
+        npd0 = n_pad // 2
+        npd1 = (n_pad + 1) // 2
+        # Pad with zeros at boundaries to replicate the original n_pad behavior
+        indat_padded = np.pad(
+            indat, pad_width=[(0, 0)] * (indat.ndim - 1) + [(npd0, npd1)]
+        )
+        dt1 = self.reshape(indat_padded, step=int(n_bin), n_bin=int(n_bin + n_pad))
+        # Here we de-mean only on the 'valid' range:
+        dt1 = dt1 - dt1[..., :, int(n_bin // 4) : int(-n_bin // 4)].mean(-1)[..., None]
+        dt2 = self.demean(indat)
+        se = slice(int(n_bin // 4) - 1, None, 1)
+        sb = slice(int(n_bin // 4) - 1, None, -1)
+        for slc in slice1d_along_axis(dt1.shape, -1):
+            tmp = np.correlate(dt1[slc], dt2[slc], "valid")
+            # The zero-padding in reshape means we compute coherence
+            # from one-sided time-series for first and last points.
+            if slc[-2] == 0:
+                out[slc] = tmp[se]
+            elif slc[-2] == dt2.shape[-2] - 1:
+                out[slc] = tmp[sb]
+            else:
+                # For the others we take the average of the two sides.
+                out[slc] = (tmp[se] + tmp[sb]) / 2
+
+        dims_list, coords_dict = self._new_coords(veldat)
+        # tack on new coordinate
+        dims_list.append("lag")
+        coords_dict["lag"] = np.arange(n_bin // 4)
+
+        da = xr.DataArray(
+            out.astype("float32"),
+            coords=coords_dict,
+            dims=dims_list,
+        )
+        da["lag"].attrs["units"] = "timestep"
+
+        return da
+
     def _psd_base(
         self,
         dat,
@@ -412,6 +642,160 @@ class TimeBinner:
             # Make sure all values of the PSD are >0 (but still small):
             out[out < 0] = np.min(np.abs(out)) / 100
         return freq[1:], out
+
+    def power_spectral_density(
+        self,
+        veldat,
+        freq_units="rad/s",
+        fs=None,
+        window="hann",
+        noise=0,
+        n_bin=None,
+        n_fft=None,
+        pct_overlap=0,
+    ):
+        """
+        Calculate the power spectral density of velocity.
+
+        Parameters
+        ----------
+        veldat : xr.DataArray (dir, time)
+          The raw velocity data
+        freq_units : string
+          Frequency units of the returned spectra in either Hz or rad/s
+        fs : float (optional)
+          The sample rate. Default is `binner.fs`
+        window: str
+          Type of window to apply to each FFT segment.
+          Example options: 'boxcar', 'hann', 'hamming', 'blackman', 'bartlett'.
+          See `scipy.signal.window` for more options.
+          Default: 'hann'.
+        noise : numeric or array
+          Instrument noise level in same units as velocity.
+          Default = 0 (ADCP) or [0, 0, 0] (ADV)
+        n_bin : int (optional)
+          The bin-size. Default = `self.n_bin`
+        n_fft : int (optional)
+          The fft size. Default = `self.n_fft`
+        pct_overlap : float (optional)
+          Fractional overlap between consecutive sliding windows, in [0, 1).
+          Controls both the bin-to-bin advance and the within-bin FFT overlap
+          passed to scipy.signal.welch. Industry standard is 50%.
+          Default = 0 (0% overlap).
+
+        Returns
+        -------
+        psd : xarray.DataArray (dir, time, freq)
+          The spectra in the 'u', 'v', and 'w' directions.
+        """
+
+        fs_in = self._parse_fs(fs)
+        n_fft = self._parse_nfft(n_fft)
+        if "xarray" in type(veldat).__module__:
+            vel = veldat.values
+        if ("rad" not in freq_units) and ("Hz" not in freq_units):
+            raise ValueError("`freq_units` should be one of 'Hz' or 'rad/s'")
+        if (pct_overlap < 0) or (pct_overlap > 1):
+            raise ValueError(
+                f"pct_overlap must be between 0 and 1, received {pct_overlap}."
+            )
+        n_bin = self._parse_nbin(n_bin)
+        step = int((1 - pct_overlap) * n_bin)
+
+        # Set units correctly
+        if "rad" in freq_units:
+            fs = 2 * np.pi * fs_in
+            freq_units = "rad s-1"
+            units = "m2 s-1 rad-1"
+        else:
+            fs = fs_in
+            freq_units = "Hz"
+            units = "m2 s-2 Hz-1"
+
+        # Spectra, if velocity is a 2D array (dir, time)
+        if len(vel.shape) >= 2:
+            if vel.shape[0] != 3:
+                raise ValueError(
+                    "Function can only handle 1D or 3D arrays."
+                    " If ADCP data, please select a specific depth bin."
+                )
+            if np.array(noise).any():
+                if np.size(noise) != 3:
+                    raise ValueError("Noise is expected to be an array of 3 scalars")
+            else:
+                # Reset default to list of 3 zeros
+                noise = np.array([0, 0, 0])
+            # Set up input velocity array, coordinates, and dimensions
+            vel_in = vel[:3]
+            coords = {"S": self.S}
+            dims = ["S"]
+
+        # Spectra, if velocity is a single array
+        else:
+            if np.array(noise).any() and np.size(noise) > 1:
+                raise ValueError("Noise is expected to be a scalar")
+            # Add dummy axis
+            vel_in = vel[np.newaxis]
+            noise = np.atleast_1d(noise)
+            coords = {}
+            dims = []
+
+        # Do power spectral density calculation for each velocity component
+        out = np.empty(
+            self._outshape_fft(vel_in.shape, n_fft=n_fft, n_bin=n_bin, step=step)
+        )
+        for idx in range(vel_in.shape[0]):
+            f, out[idx] = self._psd_base(
+                vel_in[idx],
+                fs=fs,
+                noise=noise[idx],
+                window=window,
+                n_bin=n_bin,
+                n_fft=n_fft,
+                pct_overlap=pct_overlap,
+            )
+        # If not 3D (ADV) data, remove the new axis
+        if "S" not in dims:
+            out = out[0]
+
+        # Create frequency vector, also checks whether using f or omega
+        freq = xr.DataArray(
+            f,
+            dims=["freq"],
+            name="freq",
+            attrs={
+                "units": freq_units,
+                "long_name": "FFT Frequency Vector",
+                "coverage_content_type": "coordinate",
+            },
+        )
+
+        # Update coordinates and dimensions
+        time = veldat[veldat.dims[-1]]
+        time_coord = xr.DataArray(
+            self.mean(time.values, step=step, n_bin=n_bin),
+            dims=["time_psd"],
+            name="time_psd",
+            attrs=time.attrs,
+        )
+        coords.update(
+            {
+                "time_psd": time_coord,
+                "freq": freq,
+            }
+        )
+        dims += ["time_psd", "freq"]
+
+        return xr.DataArray(
+            out,
+            coords=coords,
+            dims=dims,
+            attrs={
+                "units": units,
+                "n_fft": n_fft,
+                "long_name": "Power Spectral Density",
+            },
+        )
 
     def _csd_base(
         self,
@@ -508,3 +892,127 @@ class TimeBinner:
             # Drop DC bin (index 0): always ~0 after linear detrending, excluded by convention
             out[i, :] = cpsd[1:]
         return freq[1:], out
+
+    def cross_spectral_density(
+        self,
+        veldat,
+        freq_units="rad/s",
+        fs=None,
+        window="hann",
+        n_bin=None,
+        n_fft_coh=None,
+        pct_overlap=0,
+    ):
+        """
+        Calculate the cross-spectral density of velocity components.
+
+        Parameters
+        ----------
+        veldat : xarray.DataArray
+          The raw 3D velocity data.
+        freq_units : string
+          Frequency units of the returned spectra in either Hz or rad/s
+          (`f` or :math:`\\omega`)
+        fs : float (optional)
+          The sample rate. Default = `self.fs`
+        window: str
+          Type of window to apply to each FFT segment.
+          Example options: 'boxcar', 'hann', 'hamming', 'blackman', 'bartlett'.
+          See `scipy.signal.window` for more options.
+          Default: 'hann'.
+        n_bin : int (optional)
+          The bin-size. Default = `self.n_bin`
+        n_fft_coh : int (optional)
+          The fft size. Default = `self.n_fft_coh`
+        pct_overlap : float (optional)
+          Fractional overlap between consecutive sliding windows, in [0, 1).
+          Controls both the bin-to-bin advance and the within-bin FFT overlap
+          passed to scipy.signal.welch. Industry standard is 50%.
+          Default = 0 (0% overlap).
+
+        Returns
+        -------
+        csd : xarray.DataArray (3, M, N_FFT)
+          The first-dimension of the cross-spectrum is the three
+          different cross-spectra: :math:`uv`, :math:`uw`, :math:`vw`.
+        """
+
+        if not isinstance(veldat, xr.DataArray):
+            raise TypeError("`veldat` must be an instance of `xarray.DataArray`.")
+        if ("rad" not in freq_units) and ("Hz" not in freq_units):
+            raise ValueError("`freq_units` should be one of 'Hz' or 'rad/s'")
+        if (pct_overlap < 0) or (pct_overlap > 1):
+            raise ValueError(
+                f"pct_overlap must be between 0 and 1, received {pct_overlap}."
+            )
+
+        fs_in = self._parse_fs(fs)
+        n_bin = self._parse_nbin(n_bin)
+        n_fft = self._parse_nfft_coh(n_fft_coh)
+        step = int((1 - pct_overlap) * n_bin)
+
+        # Get time coord before changing veldat from xarray to numpy array
+        time_csd = self.mean(veldat["time"].values, step=step, n_bin=n_bin)
+        time_coord = xr.DataArray(
+            time_csd,
+            dims=["time_psd"],
+            name="time_psd",
+            attrs=veldat["time"].attrs,
+        )
+
+        veldat = veldat.values
+        if len(np.shape(veldat)) != 2:
+            raise Exception(
+                "This function is only valid for calculating TKE using "
+                "the 3D velocity vector from an ADV."
+            )
+
+        out = np.empty(
+            self._outshape_fft(veldat[:3].shape, n_fft=n_fft, n_bin=n_bin, step=step),
+            dtype="complex",
+        )
+
+        # Create frequency vector, also checks whether using f or omega
+        if "rad" in freq_units:
+            fs = 2 * np.pi * fs_in
+            freq_units = "rad s-1"
+            units = "m2 s-1 rad-1"
+        else:
+            fs = fs_in
+            freq_units = "Hz"
+            units = "m2 s-2 Hz-1"
+
+        for ip, ipair in enumerate(self._cross_pairs):
+            f, out[ip] = self._csd_base(
+                veldat[ipair[0]],
+                veldat[ipair[1]],
+                fs=fs,
+                window=window,
+                n_bin=n_bin,
+                n_fft=n_fft,
+                pct_overlap=pct_overlap,
+            )
+        coh_freq = xr.DataArray(
+            f,
+            dims=["coh_freq"],
+            name="coh_freq",
+            attrs={
+                "units": freq_units,
+                "long_name": "FFT Frequency Vector",
+                "coverage_content_type": "coordinate",
+            },
+        )
+
+        csd = xr.DataArray(
+            out.astype("complex64"),
+            coords={"C": self.C, "time_psd": time_coord, "coh_freq": coh_freq},
+            dims=["C", "time_psd", "coh_freq"],
+            attrs={
+                "units": units,
+                "n_fft_coh": n_fft,
+                "long_name": "Cross Spectral Density",
+            },
+        )
+        csd["coh_freq"].attrs["units"] = freq_units
+
+        return csd
