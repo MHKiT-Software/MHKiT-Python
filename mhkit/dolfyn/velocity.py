@@ -591,6 +591,17 @@ class VelBinner(Binner):
         },
     )
 
+    tau = xr.DataArray(
+        ["upvp_", "upwp_", "vpwp_"],
+        dims=["tau"],
+        name="tau",
+        attrs={
+            "units": "1",
+            "long_name": "Reynolds Stress Vector Components",
+            "coverage_content_type": "coordinate",
+        },
+    )
+
     def doppler_noise_level(self, psd, pct_fN=0.8):
         """
         Estimate bias due to Doppler noise using the noise floor

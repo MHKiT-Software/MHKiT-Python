@@ -552,7 +552,7 @@ class ADPBinner(VelBinner):
         return xr.DataArray(
             np.stack([upwp_ * np.nan, upwp_, vpwp_]),
             coords={
-                "tau": ["upvp_", "upwp_", "vpwp_"],
+                "tau": self.tau,
                 "range": ds["range"],
                 "time": time,
             },
@@ -670,7 +670,7 @@ class ADPBinner(VelBinner):
         tke_vec = xr.DataArray(
             np.stack([upup_, vpvp_, wpwp_]),
             coords={
-                "tke": ["upup_", "vpvp_", "wpwp_"],
+                "tke": self.tke,
                 "range": ds["range"],
                 "time": time,
             },
@@ -707,7 +707,7 @@ class ADPBinner(VelBinner):
             stress_vec = xr.DataArray(
                 np.stack([upvp_, upwp_, vpwp_]),
                 coords={
-                    "tau": ["upvp_", "upwp_", "vpwp_"],
+                    "tau": self.tau,
                     "range": ds["range"],
                     "time": time,
                 },
