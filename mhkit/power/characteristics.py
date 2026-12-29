@@ -244,7 +244,8 @@ def ac_power_three_phase(
     power_ac = np.abs(power) * power_factor
 
     if line_to_line:
-        power_ac = power_ac * np.sqrt(3)
+        # A line-to-line voltage is sqrt(3) times the line-to-neutral voltage
+        power_ac = power_ac / np.sqrt(3)
 
     if to_pandas:
         power_ac = power_ac.to_pandas()
