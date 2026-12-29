@@ -161,8 +161,8 @@ class TestDevice(unittest.TestCase):
         P_test = (self.current_data * self.voltage_data).sum()
         self.assertEqual(P1.sum().iloc[0], P_test)
         self.assertEqual(P1b.sum().iloc[0], P_test / 2)
-        self.assertAlmostEqual(P2.sum().iloc[0], P_test * np.sqrt(3), 2)
-        self.assertAlmostEqual(P2b.sum().iloc[0], P_test * np.sqrt(3) / 2, 2)
+        self.assertAlmostEqual(P2.sum().iloc[0], P_test / np.sqrt(3), 2)
+        self.assertAlmostEqual(P2b.sum().iloc[0], P_test / np.sqrt(3) / 2, 2)
 
     def test_ac_power_three_phase_xarray(self):
         current = pd.DataFrame(self.current_data, columns=["A1", "A2", "A3"])
@@ -178,8 +178,29 @@ class TestDevice(unittest.TestCase):
         P_test = (self.current_data * self.voltage_data).sum()
         self.assertEqual(P1.sum().iloc[0], P_test)
         self.assertEqual(P1b.sum().iloc[0], P_test / 2)
-        self.assertAlmostEqual(P2.sum().iloc[0], P_test * np.sqrt(3), 2)
-        self.assertAlmostEqual(P2b.sum().iloc[0], P_test * np.sqrt(3) / 2, 2)
+        self.assertAlmostEqual(P2.sum().iloc[0], P_test / np.sqrt(3), 2)
+        self.assertAlmostEqual(P2b.sum().iloc[0], P_test / np.sqrt(3) / 2, 2)
+
+    def test_ac_power_three_phase_line_to_line(self):
+        # Balanced loads: 400 V line-to-line at 10 A and 480 V at 25 A.
+        # P = sqrt(3) * V_line * I * power_factor (6928.2 W and 20784.6 W at 1)
+        line_voltage = np.array([400.0, 480.0, 0.0])
+        line_current = np.array([10.0, 25.0, 10.0])
+        voltage = pd.DataFrame({v: line_voltage for v in ["V1", "V2", "V3"]})
+        current = pd.DataFrame({a: line_current for a in ["A1", "A2", "A3"]})
+
+        P = power.characteristics.ac_power_three_phase(voltage, current, 1, True)
+        np.testing.assert_allclose(P["Power"], [6928.203, 20784.610, 0.0], atol=1e-3)
+
+        P = power.characteristics.ac_power_three_phase(voltage, current, 0.9, True)
+        np.testing.assert_allclose(P["Power"], [6235.383, 18706.149, 0.0], atol=1e-3)
+
+        # The same load measured from line to neutral has the same power
+        P_line = power.characteristics.ac_power_three_phase(voltage, current, 1, True)
+        P_phase = power.characteristics.ac_power_three_phase(
+            voltage / np.sqrt(3), current, 1, False
+        )
+        np.testing.assert_allclose(P_line["Power"], P_phase["Power"])
 
 
 if __name__ == "__main__":
