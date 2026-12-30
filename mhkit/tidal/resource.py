@@ -145,8 +145,8 @@ def principal_flow_directions(
     else:
         histogram_180 = histogram1[0 : n_dir // 2] + histogram1[n_dir // 2 : n_dir + 1]
 
-    # Find the maximum value
-    max_degree_stacked = histogram_180.argmax()
+    # Find the maximum value and convert its bin index to degrees
+    max_degree_stacked = histogram_180.argmax() * 360 / n_dir
     # Shift by 90 to find angles normal to principal direction
     flood_ebb_normal_degree1 = _normalize_angle(max_degree_stacked + 90.0)
     # Find the complimentary angle
@@ -176,7 +176,8 @@ def principal_flow_directions(
     principal_direction1 = 0.5 * (
         dir1_edges[histogram_d1.argmax()] + dir1_edges[histogram_d1.argmax() + 1]
     )
-    principal_direction2 = (
+    # Undo the 180 degree shift applied to the second set of directions
+    principal_direction2 = _normalize_angle(
         0.5
         * (dir2_edges[histogram_d2.argmax()] + dir2_edges[histogram_d2.argmax() + 1])
         + 180.0

@@ -38,8 +38,25 @@ class TestResource(unittest.TestCase):
         direction1, direction2 = tidal.resource.principal_flow_directions(
             self.data.d, width_direction
         )
-        self.assertEqual(direction1, 172.0)
-        self.assertEqual(round(direction2, 1), round(352.3, 1))
+        self.assertEqual(direction1, 175.0)
+        self.assertEqual(round(direction2, 1), round(354.9, 1))
+
+    def test_principal_flow_directions_bin_width(self):
+        for width_direction in [1, 2, 5, 10]:
+            direction1, direction2 = tidal.resource.principal_flow_directions(
+                self.data.d, width_direction
+            )
+            self.assertAlmostEqual(direction1, self.flood, delta=5)
+            self.assertAlmostEqual(direction2, self.ebb, delta=5)
+
+    def test_principal_flow_directions_between_0_and_360(self):
+        spread = np.random.default_rng(1).normal(0, 3, 400)
+        directions = pd.Series(np.concatenate([45 + spread, 225 + spread]))
+        direction1, direction2 = tidal.resource.principal_flow_directions(
+            directions, 10
+        )
+        self.assertAlmostEqual(direction1, 225, delta=5)
+        self.assertAlmostEqual(direction2, 45, delta=5)
 
     def test_plot_current_timeseries(self):
         filename = abspath(join(plotdir, "tidal_plot_current_timeseries.png"))
