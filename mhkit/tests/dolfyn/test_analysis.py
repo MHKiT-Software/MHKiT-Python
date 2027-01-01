@@ -10,6 +10,7 @@ import mhkit.dolfyn.adp.api as apm
 import unittest
 import pytest
 import numpy as np
+import xarray as xr
 
 make_data = False
 
@@ -210,3 +211,62 @@ class analysis_testcase(unittest.TestCase):
         assert np.round(slope_check[0].values, 4), -1.0682
 
         assert_allclose(tdat, load("Sig1000_tidal_bin.nc"), atol=1e-6)
+
+    def test_stress_tensor_5beam_known_stresses(self):
+        # Project known velocity fluctuations onto five beams of a slightly
+        # tilted instrument, then recover their variances and covariances
+        n_bin = 20
+        phase = 2 * np.pi * np.arange(n_bin) / n_bin
+        e = np.sqrt(2) * np.cos(np.outer([1, 2, 3], phase))  # orthonormal
+        uvw = np.array([[1, 0, 0], [0.3, 0.5, 0], [-0.2, -0.2, 0.3]]) @ e
+        cov = uvw @ uvw.T / n_bin
+
+        s, c = np.sin(np.deg2rad(25)), np.cos(np.deg2rad(25))
+        # Signature beams 1 to 5: +x, -y, -x, +y, vertical
+        beams = np.array([[s, 0, c], [0, -s, c], [-s, 0, c], [0, s, c], [0, 0, 1]])
+        bnr = apm.ADPBinner(n_bin=n_bin, fs=1)
+
+        for pitch, roll in [(0.5, 0), (0, 0.5)]:
+            tilt = np.deg2rad([roll, -pitch, 0])
+            vel = (beams + np.cross(tilt, beams)) @ uvw
+
+            dat = tr.dat_sig_tide.copy(deep=True)
+            dat.velds.rotate2("beam")
+            _, n_range, n_time = dat["vel"].shape
+            vel = np.tile(vel, n_time // n_bin + 1)[:, :n_time]
+            vel = np.repeat(vel[:, None, :], n_range, axis=1)
+            dat["vel"] = dat["vel"].copy(data=vel[:4])
+            dat["vel_b5"] = dat["vel_b5"].copy(data=vel[4])
+            dat["pitch"] = dat["pitch"].copy(data=np.full(n_time, pitch))
+            dat["roll"] = dat["roll"].copy(data=np.full(n_time, roll))
+
+            tke, stress = bnr.stress_tensor_5beam(
+                dat, noise=np.zeros(1), orientation="up", beam_angle=25
+            )
+            np.testing.assert_allclose(tke.sel(tke="upup_"), cov[0, 0], atol=1e-3)
+            np.testing.assert_allclose(tke.sel(tke="wpwp_"), cov[2, 2], atol=1e-3)
+            np.testing.assert_allclose(stress.sel(tau="upwp_"), cov[0, 2], atol=1e-3)
+            np.testing.assert_allclose(stress.sel(tau="vpwp_"), cov[1, 2], atol=1e-3)
+            # The published v'v' keeps a small term in pitch
+            atol = 1e-2 if pitch else 1e-3
+            np.testing.assert_allclose(tke.sel(tke="vpvp_"), cov[1, 1], atol=atol)
+
+    def test_dissipation_rate_SF_known_dissipation(self):
+        # Velocities with exactly D(r) = 2.1 * (eps * r) ** (2 / 3) + 2 * noise ** 2
+        eps, noise, n_bin = 1e-5, 0.02, 64
+        rng = np.arange(1, 21) * 0.5
+        r23 = np.abs(rng[:, None] - rng) ** (2 / 3)
+        cov = rng[:, None] ** (2 / 3) + rng ** (2 / 3) - r23
+        cov = 2.1 * eps ** (2 / 3) / 2 * cov + noise**2 * np.eye(rng.size)
+        phase = 2 * np.pi * np.outer(np.arange(1, 11), np.arange(n_bin)) / n_bin
+        modes = np.sqrt(2) * np.concatenate((np.cos(phase), np.sin(phase)))
+        vel = xr.DataArray(
+            np.linalg.cholesky(cov) @ modes,
+            coords={"range": rng, "time": np.arange(n_bin, dtype=float)},
+            dims=("range", "time"),
+        )
+
+        bnr = apm.ADPBinner(n_bin=n_bin, fs=1)
+        out, out_noise, _ = bnr.dissipation_rate_SF(vel, r_range=[1, 5])
+        np.testing.assert_allclose(out[10:], eps, rtol=1e-6)
+        np.testing.assert_allclose(out_noise[10:], noise, rtol=1e-6)

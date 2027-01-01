@@ -724,22 +724,16 @@ class ADPBinner(VelBinner):
             -2
             * sin(th) ** 4
             * cos(th) ** 2
-            * (bp2_[3] + bp2_[0] - 2 * cos(th) ** 2 * bp2_[4])
+            * (bp2_[3] + bp2_[2] - 2 * cos(th) ** 2 * bp2_[4])
             - 2 * sin(th) ** 4 * cos(th) ** 2 * phi3 * (bp2_[1] - bp2_[0])
             + 2 * sin(th) ** 3 * cos(th) ** 3 * phi3 * (bp2_[1] - bp2_[0])
             - 2 * sin(th) ** 5 * cos(th) * phi2 * (bp2_[3] - bp2_[2])
         ) / denm
 
         wpwp_ = (
-            -2
-            * sin(th) ** 5
-            * cos(th)
-            * (
-                bp2_[1]
-                - bp2_[0]
-                + 2 * sin(th) ** 5 * cos(th) * phi2 * (bp2_[3] - bp2_[2])
-                - 4 * sin(th) ** 6 * cos(th) ** 2 * bp2_[4]
-            )
+            -2 * sin(th) ** 5 * cos(th) * phi3 * (bp2_[1] - bp2_[0])
+            + 2 * sin(th) ** 5 * cos(th) * phi2 * (bp2_[3] - bp2_[2])
+            - 4 * sin(th) ** 6 * cos(th) ** 2 * bp2_[4]
         ) / denm
 
         tke_vec = xr.DataArray(
@@ -767,16 +761,16 @@ class ADPBinner(VelBinner):
 
             upwp_ = (
                 sin(th) ** 5 * cos(th) * (bp2_[1] - bp2_[0])
-                + 2 * sin(th) ** 4 * cos(th) * 2 * phi3 * (bp2_[1] + bp2_[0])
-                - 4 * sin(th) ** 4 * cos(th) * 2 * phi3 * bp2_[4]
-                - 4 * sin(th) ** 6 * cos(th) * 2 * phi2 * upvp_
+                + 2 * sin(th) ** 4 * cos(th) ** 2 * phi3 * (bp2_[1] + bp2_[0])
+                - 4 * sin(th) ** 4 * cos(th) ** 2 * phi3 * bp2_[4]
+                - 4 * sin(th) ** 6 * cos(th) ** 2 * phi2 * upvp_
             ) / denm
 
             vpwp_ = (
                 sin(th) ** 5 * cos(th) * (bp2_[3] - bp2_[2])
-                - 2 * sin(th) ** 4 * cos(th) * 2 * phi2 * (bp2_[3] + bp2_[2])
-                + 4 * sin(th) ** 4 * cos(th) * 2 * phi2 * bp2_[4]
-                + 4 * sin(th) ** 6 * cos(th) * 2 * phi3 * upvp_
+                - 2 * sin(th) ** 4 * cos(th) ** 2 * phi2 * (bp2_[3] + bp2_[2])
+                + 4 * sin(th) ** 4 * cos(th) ** 2 * phi2 * bp2_[4]
+                + 4 * sin(th) ** 6 * cos(th) ** 2 * phi3 * upvp_
             ) / denm
 
             stress_vec = xr.DataArray(
@@ -1075,7 +1069,7 @@ class ADPBinner(VelBinner):
                 # average ensembles together
                 if not all(np.isnan(D[i, R:, idx])):  # if no nan's
                     e[i, idx], n[i, idx] = np.polyfit(
-                        r[R:] ** 2 / 3, D[i, R:, idx], deg=1
+                        r[R:] ** (2 / 3), D[i, R:, idx], deg=1
                     )
                 else:
                     e[i, idx], n[i, idx] = np.nan, np.nan
