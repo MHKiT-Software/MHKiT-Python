@@ -268,13 +268,12 @@ def power_curve(
     power_interpolated = power.interp(time=velocity_absolute["time"], method="linear")
 
     # Power weighted velocity in capture area
-    # Interpolate velocity_absolute range to capture area slices, then cube and multiply by area
-    velocity_hat = (
+    # Interpolate velocity_absolute range to capture area slices, then cube
+    velocity_cubed = (
         velocity_absolute.interp(range=area_slice["range"], method="linear") ** 3
-        * area_slice
     )
-    # Average the velocity across the capture area and divide out area
-    velocity_hat = (velocity_hat.sum("range") / area_slice.sum()) ** (-1 / 3)
+    # Area-weighted average across the capture area, ignoring missing data
+    velocity_hat = velocity_cubed.weighted(area_slice).mean("range") ** (1 / 3)
 
     # Time-average velocity at hub-height
     bnr = dolfyn.VelBinner(
@@ -288,7 +287,7 @@ def power_curve(
 
     # Power-weighted hub-height velocity mean
     velocity_hat_bar = xr.DataArray(
-        (bnr.mean(velocity_hat.values**3)) ** (-1 / 3), coords={"time": bnr.mean(time)}
+        (bnr.mean(velocity_hat.values**3)) ** (1 / 3), coords={"time": bnr.mean(time)}
     )
 
     # Average power

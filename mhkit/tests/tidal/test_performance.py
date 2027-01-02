@@ -2,6 +2,7 @@ import unittest
 from os.path import abspath, dirname, join, isfile, normpath, relpath
 import os
 import numpy as np
+import xarray as xr
 from numpy.testing import assert_allclose
 
 from mhkit.tidal import resource, graphics, performance
@@ -43,7 +44,7 @@ class TestResource(unittest.TestCase):
         test_circ = np.array(
             [
                 1.26250990e00,
-                1.09230978e00,
+                1.26985076e00,
                 1.89122103e05,
                 1.03223668e04,
                 2.04261423e05,
@@ -66,7 +67,7 @@ class TestResource(unittest.TestCase):
         test_rect = np.array(
             [
                 1.15032239e00,
-                3.75747621e-01,
+                1.16020206e00,
                 1.73098627e05,
                 3.04090212e04,
                 2.09073742e05,
@@ -94,7 +95,7 @@ class TestResource(unittest.TestCase):
         test_circ = np.array(
             [
                 1.26250990e00,
-                1.09230978e00,
+                1.26985076e00,
                 1.89122103e05,
                 1.03223668e04,
                 2.04261423e05,
@@ -118,7 +119,7 @@ class TestResource(unittest.TestCase):
         test_rect = np.array(
             [
                 1.15032239e00,
-                3.75747621e-01,
+                1.16020206e00,
                 1.73098627e05,
                 3.04090212e04,
                 2.09073742e05,
@@ -128,6 +129,42 @@ class TestResource(unittest.TestCase):
 
         assert_allclose(df93_circ.isel(U_bins=-2).to_array(), test_circ, atol=1e-5)
         assert_allclose(df93_rect.isel(U_bins=-3).to_array(), test_rect, atol=1e-5)
+
+    def _synthetic_power_curve(self, profile):
+        # Two 600 s ensembles of the given velocities, dims (range, time)
+        time = np.datetime64("2020-01-01") + np.arange(1200) * np.timedelta64(1, "s")
+        velocity = xr.DataArray(
+            profile,
+            dims=["range", "time"],
+            coords={"range": np.arange(1.0, 8.0, 0.5), "time": time},
+        )
+        return performance.power_curve(
+            power=xr.DataArray(np.ones(1200), dims="time", coords={"time": time}),
+            velocity=velocity,
+            hub_height=4.0,
+            doppler_cell_size=0.5,
+            sampling_frequency=1,
+            diameter=3,
+        ).dropna()
+
+    def test_power_weighted_velocity(self):
+        # Flow alternates between 1 and 2 m/s: the mean is 1.5 m/s and the
+        # cube root of the mean cube is ((1 + 8) / 2) ** (1 / 3) = 1.651 m/s
+        speed = np.tile([1.0, 2.0], 600)
+        curve = self._synthetic_power_curve(np.tile(speed, (14, 1)))
+
+        assert_allclose(curve["U_avg"], 1.5)
+        assert_allclose(curve["U_avg_power_weighted"], 4.5 ** (1 / 3))
+
+    def test_power_weighted_velocity_missing_data(self):
+        # Missing pings are left out, as they are for U_avg
+        speed = np.tile([1.0, 2.0], 600)
+        speed[::4] = np.nan
+        speed[1::4] = np.nan
+        curve = self._synthetic_power_curve(np.tile(speed, (14, 1)))
+
+        assert_allclose(curve["U_avg"], 1.5)
+        assert_allclose(curve["U_avg_power_weighted"], 4.5 ** (1 / 3))
 
     def test_velocity_profiles(self):
         df94 = performance.velocity_profiles(
